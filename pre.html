@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dijkstra 最短路径可视化 (题目1187)</title>
+    <!-- 引入 vis.js 用于画图 -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        /* 新增/优化: 现代字体，平滑过渡，更柔和的背景 */
+        body { 
+            font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f8f9fa; /* 浅灰色背景 */
+            margin: 0; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+            color: #343a40; /* 默认深色文本 */
+        }
+        
+        header { 
+            background-color: #212529; /* 黑色 Header */
+            color: white; 
+            padding: 15px 30px; /* 增加上下内边距 */
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1); 
+        }
+        h1 { margin: 0; font-size: 1.4rem; font-weight: 500;}
+        
+        /* 布局容器 */
+        .container { display: flex; flex: 1; overflow: hidden; }
+        
+        /* 左侧面板：设置与输入 */
+        .sidebar { 
+            width: 320px; /* 略微加宽 */
+            background: white; 
+            border-right: 1px solid #e9ecef; 
+            padding: 20px; /* 增加内边距 */
+            display: flex; 
+            flex-direction: column; 
+            overflow-y: auto; 
+            box-shadow: 2px 0 10px rgba(0,0,0,0.05); /* 更明显的阴影 */
+        }
+        .input-group { margin-bottom: 20px; }
+        label { display: block; font-weight: 600; margin-bottom: 8px; color: #495057; }
+        textarea { 
+            width: 100%; 
+            height: 150px; 
+            font-family: 'Consolas', monospace; 
+            padding: 10px; 
+            border: 1px solid #ced4da; /* 柔和边框 */
+            border-radius: 6px; /* 增加圆角 */
+            resize: vertical; 
+            transition: border-color 0.2s;
+        }
+        textarea:focus {
+            border-color: #007bff;
+            outline: none;
+        }
+
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        button { 
+            flex: 1; 
+            min-width: 100px;
+            padding: 10px; /* 增大点击区域 */
+            cursor: pointer; 
+            border: none; 
+            border-radius: 6px; 
+            font-weight: 600; 
+            transition: 0.3s; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08); /* 按钮阴影 */
+        }
+        /* 优化按钮配色 */
+        .btn-init { background-color: #007bff; color: white; } /* 蓝色 */
+        .btn-step { background-color: #fd7e14; color: white; } /* 橙色 */
+        .btn-play { background-color: #28a745; color: white; } /* 绿色 */
+        .btn-reset { background-color: #6c757d; color: white; } /* 灰色 */
+        
+        button:disabled { 
+            background-color: #e9ecef; 
+            color: #adb5bd; 
+            cursor: not-allowed; 
+            box-shadow: none;
+        }
+        button:hover:not(:disabled) { 
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        
+        #stepInfo { 
+            padding: 12px; 
+            background: #fff3cd; 
+            border: 1px solid #ffeeba; 
+            border-left: 5px solid #ffc107; /* 左侧强调色 */
+            border-radius: 6px; 
+            font-size: 15px; 
+            min-height: 60px;
+            color: #856404;
+        }
+
+        /* 中间：图形可视化 */
+        .graph-area { 
+            flex: 1; 
+            position: relative; 
+            background: #ffffff; /* 纯白背景 */
+            border-left: 1px solid #e9ecef;
+        }
+        #network { width: 100%; height: 100%; }
+        
+        /* 图例 */
+        .legend { 
+            position: absolute; 
+            top: 15px; 
+            right: 15px; 
+            background: rgba(255,255,255,0.95); 
+            padding: 12px; 
+            border-radius: 8px; /* 增加圆角 */
+            border: 1px solid #dee2e6; 
+            font-size: 13px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+        .legend-item { display: flex; align-items: center; margin-bottom: 6px; }
+        .dot { 
+            width: 14px; /* 略微增大 */
+            height: 14px; 
+            border-radius: 50%; 
+            margin-right: 10px; 
+            border: 1px solid rgba(0,0,0,0.3); /* 柔和边框 */
+        }
+        
+        /* 右侧：状态表格 */
+        .status-panel { 
+            width: 350px; /* 略微加宽 */
+            background: #ffffff; 
+            border-left: 1px solid #e9ecef; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            overflow-y: auto; 
+            box-shadow: -2px 0 10px rgba(0,0,0,0.05);
+        }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            font-size: 14px; 
+            margin-bottom: 25px; 
+            border-radius: 6px;
+            overflow: hidden; /* 使表格圆角生效 */
+        }
+        th, td { 
+            border: 1px solid #dee2e6; /* 柔和边框 */
+            padding: 8px; 
+            text-align: center; 
+            transition: background-color 0.3s;
+        }
+        th { 
+            background-color: #e9ecef; 
+            font-weight: 600;
+        }
+        
+        /* 状态高亮类 - 颜色微调 */
+        .row-selected { background-color: #ffc107 !important; color: #343a40; } /* 选中的最小点 - 警告黄 */
+        .row-updated { background-color: #cce5ff; transition: background 0.5s; } /* 刚被更新的点 - 浅蓝 */
+        .row-visited { background-color: #f1f3f5; color: #6c757d; } /* 已确定最短路的点 - 浅灰 */
+
+        .log-box { 
+            background: #343a40; /* 深色背景 */
+            color: #28a745; /* 绿色文本 */
+            font-family: 'Consolas', monospace; 
+            padding: 15px; 
+            border-radius: 6px; 
+            flex: 1; 
+            overflow-y: auto; 
+            font-size: 13px; 
+            max-height: 250px;
+        }
+
+        #finalOutput {
+            background: #e9ecef;
+            border: 1px dashed #adb5bd;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        /* 优化 Vis.js 节点的默认样式 */
+        .vis-network .vis-node {
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Dijkstra 算法可视化演示 (最短路径)</h1>
+    <div style="font-size: 0.9em; color: #adb5bd;">DoraChan</div>
+</header>
+
+<div class="container">
+    <!-- 左侧：输入与控制 -->
+    <div class="sidebar">
+        <div class="input-group">
+            <label>输入数据 (Sample):</label>
+            <div style="font-size:12px; color:#6c757d; margin-bottom:8px;">格式: T(忽略) -> N -> 邻接矩阵 (0为不可达/无穷大) -> v0 (起点)</div>
+            <textarea id="inputData">
+1
+5
+0 5 0 7 15
+0 0 5 0 0
+0 0 0 0 1
+0 0 2 0 0
+0 0 0 0 0
+0</textarea>
+        </div>
+        
+        <div class="controls">
+            <button class="btn-init" onclick="initGraph()">1. 生成图表 / 重置</button>
+        </div>
+        <div class="controls">
+            <button class="btn-step" id="btnStep" onclick="nextStep()" disabled>单步执行 (Step)</button>
+            <button class="btn-play" id="btnAuto" onclick="toggleAuto()" disabled>自动播放</button>
+        </div>
+        
+        <div class="input-group">
+            <label>当前步骤说明:</label>
+            <div id="stepInfo">
+                请点击“生成图表/重置”开始。
+            </div>
+        </div>
+    </div>
+
+    <!-- 中间：网络图 -->
+    <div class="graph-area">
+        <div id="network"></div>
+        <div class="legend">
+            <div class="legend-item"><div class="dot" style="background:#dee2f0; border-color:#2B7CE9;"></div>未访问/距离 INF</div>
+            <div class="legend-item"><div class="dot" style="background:#ffc107; border-color:#d4a200;"></div>当前选中 (Min)</div>
+            <div class="legend-item"><div class="dot" style="background:#b8e0b6; border-color:#4CAF50;"></div>邻居 (松弛中)</div>
+            <div class="legend-item"><div class="dot" style="background:#e9ecef; border-color:#6c757d;"></div>已确定 (Visited)</div>
+        </div>
+    </div>
+
+    <!-- 右侧：数据状态 -->
+    <div class="status-panel">
+        <label>算法状态表 (Dist/Parent)</label>
+            <table id="dataTable">
+                <thead>
+                    <tr>
+                        <th>节点 (i)</th>
+                        <th>Dist[i]</th>
+                        <th>Parent[i]</th>
+                        <th>Visited</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- JS 生成 -->
+                </tbody>
+            </table>
+        
+        <label>操作日志</label>
+        <div class="log-box" id="logBox">Waiting for input...</div>
+        
+        <div style="margin-top: 20px;">
+            <label>最终结果 (Sample Output格式)</label>
+            <div id="finalOutput" style="font-family: monospace; white-space: pre-wrap; font-size: 13px;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 全局变量
+    let network = null;
+    let nodesDataSet = null;
+    let edgesDataSet = null;
+    
+    // 算法数据结构
+    let n = 0;
+    let adj = [];
+    let v0 = 0;
+    let dist = [];
+    let visited = [];
+    let parent = [];
+    let INF = 1e9;
+    
+    // 控制流程
+    let generator = null;
+    let autoTimer = null;
+    let isFinished = false;
+
+    // 1. 初始化并解析输入
+    function initGraph() {
+        stopAuto();
+        const input = document.getElementById('inputData').value.trim();
+        const lines = input.split('\n').map(l => l.trim()).filter(l => l !== '');
+        
+        if (lines.length < 3) {
+            log("输入格式错误，行数太少", true);
+            alert("输入格式错误，行数太少");
+            return;
+        }
+
+        let lineIdx = 0;
+        
+        // 解析 T
+        let t = parseInt(lines[lineIdx++]);
+        
+        // 解析 N
+        n = parseInt(lines[lineIdx++]);
+        
+        adj = [];
+        // 解析矩阵
+        for (let i = 0; i < n; i++) {
+            let row = lines[lineIdx++].trim().split(/\s+/).map(Number);
+            
+            // 处理 0 权重的边 (0 表示不可达)
+            for(let j=0; j<n; j++) {
+                if(i !== j && row[j] === 0) row[j] = INF;
+            }
+            adj.push(row);
+        }
+        
+        // 解析起点 v0
+        v0 = parseInt(lines[lineIdx] || 0);
+        if(v0 >= n || v0 < 0) v0 = 0; // 安全检查
+
+        // 初始化算法数组
+        dist = new Array(n).fill(INF);
+        visited = new Array(n).fill(false);
+        parent = new Array(n).fill(-1);
+        dist[v0] = 0;
+
+        // 绘图数据准备
+        let nodes = [];
+        let edges = [];
+        
+        const defaultNodeColor = { background: '#dee2f0', border: '#2B7CE9' };
+
+        for (let i = 0; i < n; i++) {
+            // 所有节点默认显示 INF，起点显示 0
+            let labelText = `Node ${i}\n${i === v0 ? '0' : '∞'}`;
+            nodes.push({ 
+                id: i, 
+                label: labelText, 
+                color: defaultNodeColor 
+            });
+            for (let j = 0; j < n; j++) {
+                if (adj[i][j] !== INF && i !== j && adj[i][j] !== 0) { // 排除自环和 INF
+                    edges.push({ 
+                        from: i, 
+                        to: j, 
+                        label: String(adj[i][j]), 
+                        arrows: 'to',
+                        color: { color: '#6c757d' }, // 柔和的灰色边
+                        width: 1.5 // 稍微加粗
+                    });
+                }
+            }
+        }
+
+        nodesDataSet = new vis.DataSet(nodes);
+        edgesDataSet = new vis.DataSet(edges);
+
+        let container = document.getElementById('network');
+        let data = { nodes: nodesDataSet, edges: edgesDataSet };
+        let options = {
+            physics: { 
+                enabled: true, 
+                solver: 'barnesHut', // 更好的布局算法
+                stabilization: { enabled: true, iterations: 1000 }
+            },
+            nodes: { 
+                shape: 'circle', 
+                font: { size: 16, color: '#343a40' },
+                borderWidth: 3, // 增加边框宽度以突出状态
+                shadow: { enabled: true, color: 'rgba(0,0,0,0.15)', size: 5, x: 2, y: 2 }
+            },
+            edges: { 
+                font: { align: 'middle', size: 14, color: '#343a40', background: 'rgba(255,255,255,0.7)' }, 
+                smooth: { type: 'dynamic' } 
+            }
+        };
+        
+        // 确保容器在重新初始化时清空
+        if (network) network.destroy();
+        network = new vis.Network(container, data, options);
+
+        // 重置 UI
+        renderTable();
+        log(`图表初始化成功。节点数 N=${n}，起点 v0=${v0}`, true);
+        document.getElementById('stepInfo').innerText = `初始化完成。dist[${v0}] = 0，准备开始循环，请点击 "单步执行" 或 "自动播放"。`;
+        document.getElementById('finalOutput').innerText = "";
+        
+        // 启用按钮
+        document.getElementById('btnStep').disabled = false;
+        document.getElementById('btnAuto').disabled = false;
+        isFinished = false;
+
+        // 创建算法生成器
+        generator = dijkstraGenerator();
+    }
+
+    // 2. 算法核心生成器 (使用 Generator 实现暂停)
+    function* dijkstraGenerator() {
+        for (let i = 0; i < n; i++) {
+            // --- 步骤 1: 寻找未访问的最小距离点 u ---
+            let u = -1;
+            let minDist = INF;
+            
+            // 高亮这一步正在寻找
+            document.getElementById('stepInfo').innerText = `正在 ${i+1}/${n} 轮循环：寻找 dist 最小且未访问的节点...`;
+            renderTable(-2); // 取消所有高亮
+            yield { type: 'scan' };
+
+            for (let j = 0; j < n; j++) {
+                if (!visited[j] && dist[j] < minDist) {
+                    minDist = dist[j];
+                    u = j;
+                }
+            }
+
+            if (u === -1 || dist[u] === INF) {
+                log("剩余节点无法到达或已遍历完，算法提前结束。", false, 'warning');
+                break;
+            }
+
+            // 选中 u
+            log(`在未访问节点中，选中节点 ${u} (dist=${dist[u]})`);
+            highlightNode(u, '#ffc107', '#d4a200'); // Gold
+            document.getElementById('stepInfo').innerText = `选中 Node ${u}，当前距离为 ${dist[u]}。准备松弛其邻居。`;
+            renderTable(u); // 高亮行
+            yield { type: 'selected', u: u };
+
+            visited[u] = true;
+            highlightNode(u, '#e9ecef', '#6c757d'); // Light Grey (Finalized)
+            renderTable(); // 刷新表格，u 变为 visited
+
+            // --- 步骤 2: 松弛邻居 v ---
+            for (let v = 0; v < n; v++) {
+                if (!visited[v] && adj[u][v] !== INF) {
+                    
+                    // 高亮邻居 v 和边
+                    highlightNode(v, '#b8e0b6', '#4CAF50'); // Light Green (Checking)
+                    highlightEdge(u, v, true);
+                    
+                    let newDist = dist[u] + adj[u][v];
+                    let oldDistDisplay = dist[v] === INF ? '∞' : dist[v];
+                    let msg = `检查边 ${u}->${v} (权重${adj[u][v]}): ${dist[u]} + ${adj[u][v]} = ${newDist}`;
+                    
+                    if (newDist < dist[v]) {
+                        log(`${msg} < ${oldDistDisplay} -> **更新成功!** dist[${v}]=${newDist}, parent[${v}]=${u}`);
+                        dist[v] = newDist;
+                        parent[v] = u;
+                        
+                        // 更新图上的 Label
+                        nodesDataSet.update({id: v, label: `Node ${v}\n${dist[v]}`});
+                        document.getElementById('stepInfo').innerText = `松弛成功：Node ${v} 的距离更新为 ${dist[v]} (经由 Node ${u})`;
+                        renderTable(u, v); // 高亮更新的行
+                    } else {
+                        log(`${msg} >= ${oldDistDisplay} -> 不更新`);
+                        document.getElementById('stepInfo').innerText = `Node ${v} 现有距离更短 (${oldDistDisplay})，不更新。`;
+                        renderTable(u, -1);
+                    }
+                    
+                    yield { type: 'relax', u: u, v: v };
+                    
+                    // 还原颜色
+                    highlightEdge(u, v, false);
+                    if(!visited[v]) highlightNode(v, '#dee2f0', '#2B7CE9'); // Back to Blue
+                }
+            }
+        }
+        
+        // 算法结束
+        isFinished = true;
+        log("Dijkstra 算法执行完毕！", false, 'success');
+        document.getElementById('stepInfo').innerText = "算法结束。最短路径结果已生成。";
+        document.getElementById('btnStep').disabled = true;
+        document.getElementById('btnAuto').disabled = true;
+        generateOutput();
+    }
+
+    // 3. 执行下一步
+    function nextStep() {
+        if (isFinished || !generator) return;
+        
+        let res = generator.next();
+        if (res.done) {
+            isFinished = true;
+            document.getElementById('btnStep').disabled = true;
+            stopAuto();
+        }
+    }
+
+    // 4. 自动播放
+    function toggleAuto() {
+        if (autoTimer) {
+            stopAuto();
+        } else {
+            document.getElementById('btnAuto').innerText = "暂停播放";
+            document.getElementById('btnStep').disabled = true;
+            // 快速执行
+            autoTimer = setInterval(() => {
+                let res = generator.next();
+                if (res.done) {
+                    stopAuto();
+                    document.getElementById('btnStep').disabled = true;
+                }
+            }, 1000); // 1000ms 间隔，更友好
+        }
+    }
+
+    function stopAuto() {
+        if (autoTimer) {
+            clearInterval(autoTimer);
+            autoTimer = null;
+        }
+        document.getElementById('btnAuto').innerText = "自动播放";
+        if (!isFinished && generator) document.getElementById('btnStep').disabled = false;
+    }
+
+    // --- 辅助 UI 函数 ---
+
+    function log(msg, clear = false, type = 'info') {
+        const box = document.getElementById('logBox');
+        if (clear) box.innerHTML = '';
+        
+        const line = document.createElement('div');
+        line.innerText = `[${new Date().toLocaleTimeString('zh-CN', {hour12: false})}] ${msg}`;
+        
+        if (type === 'success') line.style.color = '#28a745';
+        else if (type === 'warning') line.style.color = '#ffc107';
+        else if (msg.includes('更新成功')) line.style.color = '#17a2b8'; // 不同的高亮色
+
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function highlightNode(id, background, border) {
+        nodesDataSet.update({
+            id: id, 
+            color: { background: background, border: border }
+        });
+    }
+    
+    function highlightEdge(u, v, active) {
+        let allEdges = edgesDataSet.get();
+        let targetEdge = allEdges.find(e => e.from === u && e.to === v);
+        if (targetEdge) {
+            edgesDataSet.update({
+                id: targetEdge.id,
+                color: { color: active ? '#dc3545' : '#6c757d', width: active ? 4 : 1.5 }, // 活跃时使用红色
+                font: { color: active ? '#dc3545' : '#343a40' }
+            });
+        }
+    }
+
+    function renderTable(selectedNode = -1, updatedNode = -1) {
+        const tbody = document.querySelector('#dataTable tbody');
+        tbody.innerHTML = '';
+        
+        for (let i = 0; i < n; i++) {
+            let tr = document.createElement('tr');
+            
+            // 样式类
+            if (visited[i]) tr.classList.add('row-visited');
+            if (i === selectedNode) tr.classList.add('row-selected');
+            else if (i === updatedNode) tr.classList.add('row-updated');
+            
+            let distDisplay = dist[i] === INF ? '∞' : dist[i];
+            let parentDisplay = parent[i] === -1 ? '-' : parent[i];
+            
+            tr.innerHTML = `
+                <td>${i}</td>
+                <td>${distDisplay}</td>
+                <td>${parentDisplay}</td>
+                <td>${visited[i] ? 'Yes' : 'No'}</td>
+            `;
+            tbody.appendChild(tr);
+        }
+    }
+
+    function generateOutput() {
+        // 生成符合题目要求的输出
+        let output = "";
+        for (let i = 0; i < n; i++) {
+            if (i === v0) continue;
+            
+            let curr = i;
+            let pathStack = [];
+            
+            // 如果不可达
+            if (dist[i] === INF) {
+                output += `${v0}-${i}-INF----[]\n`;
+                continue;
+            }
+
+            // 路径回溯
+            while (curr !== -1) {
+                pathStack.push(curr);
+                curr = parent[curr];
+                // 防止死循环 (理论上不应发生，但作为安全措施)
+                if (pathStack.length > n) {
+                    pathStack = [];
+                    pathStack.push(i);
+                    break;
+                }
+            }
+            
+            let pathArr = [];
+            while(pathStack.length > 0) {
+                pathArr.push(pathStack.pop());
+            }
+            
+            // 格式: 0-1-5----[0 1 ]
+            output += `${v0}-${i}-${dist[i]}----[`;
+            for (let p of pathArr) {
+                output += `${p} `;
+            }
+            output += "]\n";
+        }
+        document.getElementById('finalOutput').innerText = output;
+    }
+    
+    // 页面加载默认初始化一次
+    window.onload = initGraph;
+
+</script>
+
+</body>
+</html>
